@@ -1,8 +1,15 @@
 import express from "express";
 import cors from "cors";
+import mongoose from "mongoose";
+import Conversation from "./model/messageModel.js";
 
 const app = express();
 const PORT = 6000;
+
+mongoose
+  .connect("mongodb+srv://sp7763360_db_user:zvZbDoCwvTJLUYr7@cluster0.udgzxly.mongodb.net/xobia?appName=Cluster0")
+  .then(() => console.log("MongoDB connected"))
+  .catch(console.error);
 
 // middleware
 app.use(cors());
@@ -25,41 +32,48 @@ app.get("/", (req, res) => {
 //   // IMPORTANT: always respond fast
 //   res.sendStatus(200);
 // });
-app.post("/webhook/vapi", (req, res) => {
+
+
+app.post("/webhook/vapi", async (req, res) => {
   const message = req.body?.message;
-  console.log(
-  "DEBUG:",
-  message.type,
-  message.transcriptType,
-  message.role
-);
+  if (!message) return res.sendStatus(200);
 
-  if (!message) {
-    return res.sendStatus(200);
-  }
+  const {
+    type,
+    role,
+    transcriptType,
+    transcript,
+    timestamp,
+    call,
+  } = message;
 
-  const { type, role, transcriptType, transcript } = message;
-
-  // 🧍 USER → AI (final spoken text)
+  // ONLY store meaningful spoken messages
   if (
     type === "transcript" &&
     transcriptType === "final" &&
-    role === "user"
+    (role === "user" || role === "assistant")
   ) {
-    console.log("USER:", transcript);
-  }
+    const callId = call?.id;
+    if (!callId) return res.sendStatus(200);
 
-  // 🤖 AI → USER (assistant spoken response)
-  if (
-    type === "transcript" &&
-    transcriptType === "final" &&
-    role === "assistant"
-  ) {
-    console.log("AI:", transcript);
+    await Conversation.updateOne(
+      { callId },
+      {
+        $push: {
+          messages: {
+            role,
+            text: transcript,
+            timestamp,
+          },
+        },
+      },
+      { upsert: true }
+    );
   }
 
   res.sendStatus(200);
 });
+
 
 
 
